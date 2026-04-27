@@ -1,0 +1,69 @@
+&mphys
+! ==========================================================
+! Hydrometeor names (no crítico para TAU, pero requerido)
+! ==========================================================
+h_names = 'cloud', 'rain', 'ice', 'snow', 'graupel'
+
+! ==========================================================
+! TAU-bin configuration (CRÍTICO)
+! ==========================================================
+! TAU usa bins SOLO para cloud
+num_h_moments = 2,0,0,0,0
+num_h_bins    = 34,1,1,1,1
+
+! Background values for moments
+! IMPORTANTE: debe ser 0 o TAU crashea
+mom_init = 0,0,0
+
+! ==========================================================
+! Aerosol initialization (OBLIGATORIO para TAU)
+! ==========================================================
+num_aero_moments = 1,0,0
+num_aero_bins    = 1
+
+! Aerosol properties (log-normal, ammonium sulfate)
+aero_N_init   = 100.e6, 0., 0.
+aero_sig_init = 1.5,     0., 0.
+aero_rd_init  = 0.05e-6, 0., 0.
+/
+
+! ==========================================================
+! Case selection
+! ==========================================================
+&case
+icase = 101
+/
+
+! ==========================================================
+! Control parameters
+! ==========================================================
+&control
+mphys_scheme = 'wdm6'
+
+dt      = 1.0
+dgstart = 0.0
+dg_dt   = 30.0
+
+wctrl(1) = 2.0
+tctrl(1) = 3600.
+tctrl(2) = 600.
+/
+
+! ==========================================================
+! Dynamical / numerical switches
+! ==========================================================
+&switch
+l_diverge            = .true.
+l_fix_theta          = .true.
+l_diverge_advection  = .true.
+l_fix_aerosols       = .true.
+l_sediment           = .true.
+l_periodic_bound     = .false.
+/
+
+! ==========================================================
+! Additional controls
+! ==========================================================
+&addcontrol
+iiwarm = .true.
+/

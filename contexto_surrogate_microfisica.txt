@@ -1,0 +1,360 @@
+
+Autor: Bastian Troncoso Retamales / 2026
+============================================================
+
+OBJETIVO DEL PROYECTO: SURROGATE EN KiD/WDM6 -> WRF/WDM7.
+
+KiD + WDM6  ->  surrogate robusto  ->  transferencia de metodologia a WRF/WDM7
+ 
+
+Que es la microfisica en un modelo atmosferico
+-------------------------------------------------
+
+En un modelo atmosferico, la microfisica describe como evolucionan las
+hidrometeoros y el vapor de agua a escalas subgrid:
+
+- vapor de agua;
+- agua de nube;
+- lluvia;
+- hielo;
+- nieve;
+- graupel;
+- en algunos esquemas tambien numero de particulas o aerosoles/CCN.
+
+La microfisica calcula procesos como:
+
+- condensacion y evaporacion;
+- autoconversion de nube a lluvia;
+- acrecion;
+- congelacion y fusion;
+- deposicion y sublimacion;
+- sedimentacion/caida de hidrometeoros;
+- interacciones con numero de gotas o nucleos.
+
+En terminos practicos:
+
+- recibe el estado termodinamico y microfisico de una columna o una celda;
+- calcula tendencias o estados actualizados tras un paso de tiempo;
+- devuelve cambios en temperatura/potencial, vapor e hidrometeoros.
+
+Eso es exactamente lo que un surrogate tendria que aprender a aproximar.
+
+
+Que es WRF
+-------------
+
+WRF significa Weather Research and Forecasting model. Es un modelo
+atmosferico completo, mucho mas grande que el problema microfisico
+aislado. Incluye:
+
+- dinamica;
+- adveccion;
+- presion;
+- radiacion;
+- capa limite;
+- superficie;
+- conveccion parametrizada o explicita;
+- microfisica.
+
+
+Que es KiD
+-------------
+
+KiD significa Kinematic Driver. Es un entorno simplificado pensado para
+probar esquemas de microfisica bajo campos dinamicos controlados.
+
+La idea central es:
+
+- en vez de ejecutar toda la dinamica compleja de un modelo como WRF;
+- impones un flujo o forzamiento cinemático controlado;
+- y observas como responde la microfisica.
+
+Eso lo vuelve muy util para tu caso porque:
+
+1. reduce complejidad;
+2. hace mas facil aislar la microfisica;
+3. permite generar datasets de forma mas controlada;
+4. hace mas facil depurar errores del surrogate.
+
+En otras palabras:
+
+- WRF = entorno real y complejo;
+- KiD = laboratorio controlado para aprender y validar.
+
+
+Que son WDM6 y WDM7
+----------------------
+
+WDM6 y WDM7 son esquemas de microfisica bulk de la familia WDM.
+
+Sin entrar en el nivel mas fino, lo importante para ti es:
+
+- son esquemas de microfisica usados en WRF;
+- representan varias especies hidrometeoricas;
+- incluyen informacion de numero de particulas en ciertas categorias;
+- WDM7 es, en terminos generales, una extension mas rica/completa que WDM6.
+
+Para este proyecto:
+
+- WDM6 es un muy buen punto de partida para construir la metodologia;
+- WDM7 es el objetivo posterior, mas cercano al problema final en WRF.
+
+
+Que significa "surrogate completo" en este contexto
+------------------------------------------------------
+
+Un surrogate completo del esquema microfisico significa, idealmente,
+reemplazar la llamada al esquema original por un modelo aproximado que:
+
+- reciba el mismo tipo de entradas;
+- produzca las mismas salidas o tendencias relevantes;
+- sea mas rapido;
+- mantenga estabilidad fisica y numerica aceptable.
+
+Hay dos enfoques comunes:
+
+Enfoque A: surrogate de tendencias
+- entrada: estado al inicio del paso de tiempo;
+- salida: tendencias o incrementos de cada variable.
+
+Enfoque B: surrogate del operador completo
+- entrada: estado antes del paso;
+- salida: estado actualizado despues del paso.
+
+Para comenzar, suele ser mas natural pensar en:
+
+- entradas = estado termodinamico + estado microfisico + parametros;
+- salidas = cambios/tendencias o estado actualizado.
+
+
+Que necesitas entender del esquema, como minimo
+--------------------------------------------------
+
+Entradas fisicas
+
+Normalmente encontraras cosas como:
+
+- temperatura o temperatura potencial;
+- presion o densidad;
+- vapor de agua;
+- mixing ratios de hidrometeoros;
+- numeros de particulas si el esquema es doble momento;
+- paso de tiempo;
+- geometria vertical o espesores de capa;
+- a veces variables diagnosticas o parametros de aerosoles/CCN.
+
+Salidas fisicas
+
+El esquema puede devolver:
+
+- variables actualizadas;
+- tendencias por proceso;
+- precipitacion de superficie;
+- diagnosticos intermedios.
+
+Restricciones fisicas
+
+Estas son criticas para el surrogate:
+
+- no negatividad de mixing ratios y numeros;
+- conservacion razonable de masa;
+- coherencia termodinamica;
+- estabilidad bajo distintos estados atmosfericos;
+- sensibilidad razonable al paso de tiempo.
+
+Estructura computacional
+
+Debes identificar:
+
+- donde se llama el esquema;
+- en que rutina entra;
+- que arrays recibe;
+- que arrays modifica;
+- si trabaja por columna, por nivel o por bloque.
+
+Contexto minimo del codigo en este repositorio
+--------------------------------------------------
+
+Sin entrar aun a todo el modelo, te basta con este mapa inicial:
+
+- src/
+  Contiene el codigo fuente Fortran principal.
+
+- src/module_mp_wdm6.f90
+  Implementacion del modulo microfisico WDM6.
+
+- src/mphys_wdm6.f90
+  Capa de interfaz/acoplamiento de WDM6 dentro de KiD.
+
+- src/mphys_interface.f90
+  Punto importante porque conecta las opciones de microfisica con el
+  flujo general del modelo.
+
+- namelists/
+  Casos de configuracion y entradas de corridas.
+
+- Makefile y makefile.inc
+  Compilacion del modelo.
+
+La intuicion importante es:
+
+- module_mp_wdm6.f90 = "corazon" del esquema;
+- mphys_wdm6.f90 = "envoltorio" o interfaz para usarlo en KiD.
+
+Si vas a construir un surrogate, estas dos piezas son especialmente
+relevantes.
+
+
+11. Que deberias intentar averiguar del codigo lo antes posible
+---------------------------------------------------------------
+
+Tu primera fase de lectura del codigo deberia responder estas preguntas:
+
+1. Que arrays entran a WDM6?
+2. Cuales de esos arrays son pronosticos?
+3. Cuales se modifican en la llamada?
+4. Que unidades usan?
+5. La salida es un estado final o tendencias?
+6. Que parte corresponde a sedimentacion y que parte a procesos locales?
+7. Que variables son imprescindibles y cuales son diagnosticas?
+
+Si respondes bien estas preguntas, ya tienes una base muy fuerte para
+diseñar el dataset del surrogate.
+
+
+12. Que dataset necesitas para entrenar el surrogate
+----------------------------------------------------
+
+Conceptualmente, cada muestra de entrenamiento deberia parecerse a esto:
+
+Entrada:
+- perfil o estado local antes de microfisica;
+- variables termodinamicas;
+- variables microfisicas;
+- parametros relevantes;
+- paso de tiempo.
+
+Salida:
+- estado despues de microfisica, o
+- incrementos/tendencias de las variables.
+
+Ademas, te conviene guardar metadata:
+
+- nombre del caso;
+- tiempo de simulacion;
+- nivel vertical o columna;
+- configuracion del experimento;
+- flags o parametros especiales del esquema.
+
+
+13. Riesgos habituales al hacer un surrogate de microfisica
+-----------------------------------------------------------
+
+1. Aprender el promedio pero perder eventos raros.
+   En microfisica, colas y transiciones importan mucho.
+
+2. Violaciones fisicas pequenas que se acumulan.
+   Un pequeño error de no negatividad o conservacion puede explotar
+   despues de muchos pasos.
+
+3. Buen error offline pero mal comportamiento online.
+   Un surrogate puede verse bien en dataset fijo y fallar dentro del
+   modelo acoplado.
+
+4. Dataset poco diverso.
+   Si entrenas solo con unos pocos casos, el surrogate no generaliza.
+
+5. Unidades y escalas mal tratadas.
+   Esto es una fuente clasica de errores silenciosos.
+
+
+14. Estrategia recomendada para tu proyecto
+-------------------------------------------
+
+Fase 1. Comprender la interfaz
+- localizar la llamada a WDM6;
+- listar entradas y salidas;
+- documentar unidades y dimensiones.
+
+Fase 2. Construir un extractor de datos
+- correr KiD;
+- interceptar el estado antes y despues de microfisica;
+- guardar muestras estructuradas.
+
+Fase 3. Entrenar un baseline simple
+- empezar con algo robusto y facil de interpretar;
+- no buscar el modelo mas sofisticado desde el primer dia.
+
+Fase 4. Validacion offline
+- comparar salidas del surrogate contra WDM6;
+- medir errores por variable y por regimen.
+
+Fase 5. Validacion online en KiD
+- insertar el surrogate en el flujo del modelo;
+- comprobar estabilidad y realismo.
+
+Fase 6. Transferencia a WRF/WDM7
+- repetir metodologia;
+- adaptar la interfaz;
+- reevaluar estabilidad y costo.
+
+
+15. Que significa "entender suficiente" para ti
+-----------------------------------------------
+
+Para este proyecto, entender suficiente significa poder responder con
+seguridad:
+
+- que parte exacta del codigo quieres emular;
+- que recibe esa parte;
+- que devuelve;
+- como generar pares entrada-salida;
+- como comprobar que el surrogate no rompe el modelo.
+
+No significa:
+
+- memorizar todas las ecuaciones del esquema;
+- entender todo WRF;
+- dominar toda la dinamica de nubes desde el primer dia.
+
+
+16. Recomendacion practica inmediata
+------------------------------------
+
+Tu siguiente objetivo tecnico no deberia ser "leer todo KiD", sino:
+
+1. identificar la ruta de llamada de WDM6 en KiD;
+2. documentar entradas y salidas de esa interfaz;
+3. correr un caso minimo reproducible;
+4. decidir el formato del dataset de entrenamiento.
+
+Si haces eso, ya estaras trabajando directamente sobre el problema del
+surrogate en lugar de perder tiempo intentando dominar todo el modelo.
+
+
+17. Resumen corto
+-----------------
+
+WRF es el modelo atmosferico completo.
+KiD es un entorno simplificado para probar microfisica.
+WDM6 y WDM7 son esquemas de microfisica.
+Tu surrogate quiere emular el operador microfisico.
+La razon de empezar en KiD es aislar y controlar mejor el problema.
+Lo mas importante al comienzo es entender la interfaz del esquema:
+entradas, salidas, unidades, restricciones fisicas y forma de generar
+datos.
+
+
+18. Proximo paso sugerido dentro del repositorio
+------------------------------------------------
+
+Revisar con calma estos archivos:
+
+- src/mphys_interface.f90
+- src/mphys_wdm6.f90
+- src/module_mp_wdm6.f90
+
+Ese trio probablemente contiene la mayor parte del contexto minimo que
+necesitas para pasar de "entiendo la idea" a "ya puedo empezar a diseñar
+el surrogate".
+

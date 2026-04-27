@@ -1,0 +1,17 @@
+.DS_Store
+__MACOSX/
+._*
+
+KiD-A-master-Tau/.git/
+KiD-A-master-Tau/.includes
+KiD-A-master-Tau/case.used
+KiD-A-master-Tau/bin/
+KiD-A-master-Tau/bin_*/
+KiD-A-master-Tau/obj/
+KiD-A-master-Tau/obj_*/
+KiD-A-master-Tau/output/
+KiD-A-master-Tau/namelists/*.nc
+
+*.o
+*.mod
+*.exe

@@ -1,0 +1,521 @@
+TABLA EXACTA PARA DEFINIR EL DATASET DE WDM6 Y PUENTE HACIA WRF
+===============================================================
+
+Objetivo de este documento
+--------------------------
+
+Este documento fija una especificacion practica para construir el
+dataset de entrenamiento del surrogate en KiD/WDM6.
+
+La idea central es separar claramente:
+
+1. variables que son entradas fisicas reales del operador WDM6;
+2. variables que son constantes o configuracion;
+3. variables que son salidas/diagnosticos;
+4. variables tecnicas del wrapper que no deben entrar como features.
+
+La recomendacion final de este documento es:
+
+- X = estado pre-microfisica + geometria/termodinamica + dt efectivo;
+- Y = estado post-microfisica y, si es posible, tambien tendencias.
+
+
+Punto de extraccion elegido
+---------------------------
+
+Este documento asume la extraccion en:
+
+- entrada: mphys_wdm6_interface, justo despues de calcular dt_sub y antes
+  del primer call a wdm6;
+- salida: mphys_wdm6_interface, justo despues del bloque unpack 3D -> 1D.
+
+Eso significa que el dataset se construira alrededor del estado ya
+preparado que realmente ve WDM6 dentro de KiD.
+
+
+Convencion de almacenamiento recomendada
+----------------------------------------
+
+Formato recomendado:
+- NetCDF como formato fuente del dataset
+
+Dimensiones recomendadas:
+- sample
+- z
+
+Cada sample representa:
+- una columna i
+- en un instante temporal
+- justo antes y despues de microfisica
+
+
+TABLA 1. CLASIFICACION EXACTA DE LOS ARGUMENTOS DE wdm6
+-------------------------------------------------------
+
+Columnas:
+- argumento_wdm6: nombre en la firma Fortran
+- rol: input_fisico / constante / salida / control
+- guardar: si / no / opcional
+- forma_recomendada: sample,z / sample / atributo_global / no_aplica
+- recomendacion: como usarlo en el dataset
+
+--------------------------------------------------------------------------------------------------------------
+| argumento_wdm6 | rol          | guardar   | forma_recomendada | recomendacion                              |
+--------------------------------------------------------------------------------------------------------------
+| th             | input_fisico | si*       | sample,z          | Guardar si WDM6 usa theta como variable   |
+| q              | input_fisico | si        | sample,z          | Guardar como qv_pre                       |
+| qc             | input_fisico | si        | sample,z          | Guardar como qc_pre                       |
+| qr             | input_fisico | si        | sample,z          | Guardar como qr_pre                       |
+| qi             | input_fisico | si        | sample,z          | Guardar como qi_pre                       |
+| qs             | input_fisico | si        | sample,z          | Guardar como qs_pre                       |
+| qg             | input_fisico | si        | sample,z          | Guardar como qg_pre                       |
+| nn             | input_fisico | si        | sample,z          | Guardar como nn_pre o ccn_pre             |
+| nc             | input_fisico | si        | sample,z          | Guardar como nc_pre                       |
+| nr             | input_fisico | si        | sample,z          | Guardar como nr_pre                       |
+| den            | input_fisico | si        | sample,z          | Guardar como rho_pre                      |
+| pii            | input_fisico | si        | sample,z          | Guardar como exner_pre                    |
+| p              | input_fisico | si        | sample,z          | Guardar como p_pre                        |
+| delz           | input_fisico | si        | sample,z          | Guardar como dz                           |
+| delt           | input_fisico | si        | sample            | Guardar como dt_sub                       |
+| g              | constante    | si        | atributo_global   | No repetir por sample si no cambia        |
+| cpd            | constante    | si        | atributo_global   | Igual                                     |
+| cpv            | constante    | si        | atributo_global   | Igual                                     |
+| ccn0           | constante    | si        | atributo_global   | Guardar como parametro de configuracion   |
+| rd             | constante    | si        | atributo_global   | Igual                                     |
+| rv             | constante    | si        | atributo_global   | Igual                                     |
+| t0c            | constante    | si        | atributo_global   | Igual                                     |
+| ep1            | constante    | si        | atributo_global   | Igual                                     |
+| ep2            | constante    | si        | atributo_global   | Igual                                     |
+| qmin           | constante    | si        | atributo_global   | Igual                                     |
+| xls            | constante    | si        | atributo_global   | Igual                                     |
+| xlv0           | constante    | si        | atributo_global   | Igual                                     |
+| xlf0           | constante    | si        | atributo_global   | Igual                                     |
+| den0           | constante    | si        | atributo_global   | Igual                                     |
+| denr           | constante    | si        | atributo_global   | Igual                                     |
+| cliq           | constante    | si        | atributo_global   | Igual                                     |
+| cice           | constante    | si        | atributo_global   | Igual                                     |
+| psat           | constante    | si        | atributo_global   | Igual                                     |
+| xland          | input_fisico | si        | sample            | Guardar si podria variar entre casos      |
+| rain           | salida       | si        | sample            | Guardar como diagnostico post             |
+| rainncv        | salida       | opcional  | sample            | Util si quieres diagnosticos acumulados   |
+| snow           | salida       | si        | sample            | Guardar como diagnostico post             |
+| snowncv        | salida       | opcional  | sample            | Igual                                     |
+| sr             | salida       | opcional  | sample            | Guardar solo si se interpreta bien        |
+| den_out        | salida       | opcional  | sample,z          | Diagnostico extra; no necesario en v1     |
+| Dmp_out        | salida       | opcional  | sample,z          | Diagnostico extra; no necesario en v1     |
+| N0p_out        | salida       | opcional  | sample,z          | Diagnostico extra; no necesario en v1     |
+| refl_10cm      | salida       | no        | no_aplica         | No usar en primera version                |
+| diagflag       | control      | no        | no_aplica         | Es solo control del esquema               |
+| do_radar_ref   | control      | no        | no_aplica         | Es solo control del esquema               |
+| graupel        | salida       | si        | sample            | Guardar como diagnostico post             |
+| graupelncv     | salida       | opcional  | sample            | Igual                                     |
+| itimestep      | control      | si        | sample            | Guardar como metadata temporal            |
+| has_reqc       | control      | no        | no_aplica         | Control de diagnosticos radiativos        |
+| has_reqi       | control      | no        | no_aplica         | Igual                                     |
+| has_reqs       | control      | no        | no_aplica         | Igual                                     |
+| re_cloud       | salida       | no        | no_aplica         | Dejar fuera de la v1                      |
+| re_ice         | salida       | no        | no_aplica         | Dejar fuera de la v1                      |
+| re_snow        | salida       | no        | no_aplica         | Dejar fuera de la v1                      |
+| ids..kte       | control      | no        | no_aplica         | Indices tecnicos del dominio              |
+--------------------------------------------------------------------------------------------------------------
+
+Nota sobre th:
+- En la interfaz actual de KiD/WDM6, WDM6_EXPECTS_THETA = .false.
+- Eso significa que en la practica la llamada actual usa TABS_3D en lugar
+  de TH_3D.
+- Por tanto, para la v1 del dataset conviene usar temperatura absoluta
+  como entrada principal, y theta solo como variable auxiliar.
+
+
+TABLA 2. RECOMENDACION EXACTA PARA X
+------------------------------------
+
+Esta es la recomendacion concreta para la matriz de entrada X del
+surrogate.
+
+---------------------------------------------------------------------------------------------------------
+| nombre_dataset | origen_en_interfaz            | guardar | forma      | prioridad | comentario        |
+---------------------------------------------------------------------------------------------------------
+| tabs_pre       | TABS_3D o t1d                 | si      | sample,z   | alta      | Entrada termica   |
+| theta_pre      | th1d                          | si      | sample,z   | media     | Trazabilidad KiD  |
+| qv_pre         | qv1d                          | si      | sample,z   | alta      | Vapor             |
+| qc_pre         | qc1d                          | si      | sample,z   | alta      | Nube masa         |
+| qr_pre         | qr1d                          | si      | sample,z   | alta      | Lluvia masa       |
+| qi_pre         | qi1d                          | si      | sample,z   | alta      | Hielo masa        |
+| qs_pre         | qs1d                          | si      | sample,z   | alta      | Nieve masa        |
+| qg_pre         | qg1d                          | si      | sample,z   | alta      | Graupel masa      |
+| nn_pre         | NN_3D                         | si      | sample,z   | media     | CCN usado         |
+| nc_pre         | nc1d o NC_3D                 | si      | sample,z   | alta      | Nube numero       |
+| nr_pre         | nr1d o NR_3D                 | si      | sample,z   | alta      | Lluvia numero     |
+| rho_pre        | rho1d                         | si      | sample,z   | alta      | Densidad          |
+| p_pre          | p1d                           | si      | sample,z   | alta      | Presion           |
+| exner_pre      | pi1d                          | si      | sample,z   | media     | Coherencia termo  |
+| dz             | dz1d                          | si      | sample,z   | alta      | Geometria         |
+| dt_sub         | dt_sub                        | si      | sample     | alta      | dt real de WDM6   |
+| dt_model       | dt_s                          | si      | sample     | media     | dt grande         |
+| nsub           | nsub                          | si      | sample     | media     | Substepping       |
+| column_index   | i                             | si      | sample     | media     | Metadata          |
+| itimestep      | itimestep                     | si      | sample     | baja      | Metadata          |
+| xland          | XLAND_3D                      | si      | sample     | baja      | Hoy fijo=1        |
+| ccn0_kg        | ccn0_kg / ccn0                | si      | atributo    | media     | Parametro corrida |
+---------------------------------------------------------------------------------------------------------
+
+Mejor recomendacion para X en la v1:
+
+Usar como X principal:
+- tabs_pre
+- qv_pre
+- qc_pre
+- qr_pre
+- qi_pre
+- qs_pre
+- qg_pre
+- nn_pre
+- nc_pre
+- nr_pre
+- rho_pre
+- p_pre
+- dz
+- dt_sub
+
+Guardar ademas, pero como apoyo:
+- theta_pre
+- exner_pre
+- dt_model
+- nsub
+- xland
+- ccn0_kg
+
+Razon:
+- tabs_pre es la variable termica que efectivamente entra al esquema en
+  la configuracion actual;
+- theta_pre y exner_pre permiten reconstruccion y trazabilidad;
+- dt_sub es critico porque el surrogate debe aprender la respuesta al
+  dt real del substep microfisico.
+
+
+TABLA 3. RECOMENDACION EXACTA PARA Y
+------------------------------------
+
+La mejor estrategia es guardar dos tipos de targets:
+
+- Y_estado: estado actualizado;
+- Y_tendencia: tendencias microfisicas diagnosticas.
+
+---------------------------------------------------------------------------------------------------------
+| nombre_dataset     | origen_en_interfaz              | guardar | forma    | prioridad | comentario      |
+---------------------------------------------------------------------------------------------------------
+| tabs_post          | TABS_3D o t1d post             | si      | sample,z | alta      | Estado termico  |
+| theta_post         | th1d post                      | si      | sample,z | media     | Trazabilidad    |
+| qv_post            | qv1d post                      | si      | sample,z | alta      | Vapor post      |
+| qc_post            | qc1d post                      | si      | sample,z | alta      | Nube post       |
+| qr_post            | qr1d post                      | si      | sample,z | alta      | Lluvia post     |
+| qi_post            | qi1d post                      | si      | sample,z | alta      | Hielo post      |
+| qs_post            | qs1d post                      | si      | sample,z | alta      | Nieve post      |
+| qg_post            | qg1d post                      | si      | sample,z | alta      | Graupel post    |
+| nc_post            | nc1d post                      | si      | sample,z | alta      | Nube numero     |
+| nr_post            | nr1d post                      | si      | sample,z | alta      | Lluvia numero   |
+| dtheta_mphys       | dtheta_mphys                   | si      | sample,z | alta      | Tendencia       |
+| dqv_mphys          | dqv_mphys                      | si      | sample,z | alta      | Tendencia       |
+| dqc_mphys          | dhydrometeors_mphys species 1  | si      | sample,z | alta      | Tendencia       |
+| dnc_mphys          | dhydrometeors_mphys species 1  | si      | sample,z | alta      | Tendencia       |
+| dqr_mphys          | dhydrometeors_mphys species 2  | si      | sample,z | alta      | Tendencia       |
+| dnr_mphys          | dhydrometeors_mphys species 2  | si      | sample,z | alta      | Tendencia       |
+| dqi_mphys          | dhydrometeors_mphys species 3  | si      | sample,z | media     | Tendencia       |
+| dni_mphys          | dhydrometeors_mphys species 3  | opcional| sample,z | baja      | Ver nota        |
+| dqs_mphys          | dhydrometeors_mphys species 4  | si      | sample,z | media     | Tendencia       |
+| dqg_mphys          | dhydrometeors_mphys species 5  | si      | sample,z | media     | Tendencia       |
+| rain_surface       | pptrain / RAIN_3D             | si      | sample   | media     | Diagnostico     |
+| snow_surface       | pptsnow / SNOW_3D             | si      | sample   | media     | Diagnostico     |
+| graupel_surface    | pptgraul / GRAUPEL_3D         | si      | sample   | media     | Diagnostico     |
+---------------------------------------------------------------------------------------------------------
+
+Nota sobre dni_mphys:
+- En la interfaz actual, ni1d se mantiene localmente pero no entra de
+  forma explicita al call principal a wdm6.
+- Por tanto, dni_mphys no parece ser un target prioritario en la v1.
+
+Mejor recomendacion para Y en la v1:
+
+Guardar obligatoriamente:
+- tabs_post
+- qv_post
+- qc_post
+- qr_post
+- qi_post
+- qs_post
+- qg_post
+- nc_post
+- nr_post
+- dtheta_mphys
+- dqv_mphys
+- dqc_mphys
+- dnc_mphys
+- dqr_mphys
+- dnr_mphys
+- dqi_mphys
+- dqs_mphys
+- dqg_mphys
+
+Guardar como diagnostico adicional:
+- rain_surface
+- snow_surface
+- graupel_surface
+
+
+TABLA 4. VARIABLES QUE NO DEBEN SER FEATURES PRINCIPALES EN LA V1
+------------------------------------------------------------------
+
+---------------------------------------------------------------------------------------------------
+| variable          | motivo para no usarla como feature principal                                 |
+---------------------------------------------------------------------------------------------------
+| refl_10cm         | Es un diagnostico derivado, no un driver fisico del esquema                  |
+| den_out           | Diagnostico interno extra                                                      |
+| Dmp_out           | Diagnostico interno extra                                                      |
+| N0p_out           | Diagnostico interno extra                                                      |
+| re_cloud          | Diagnostico radiativo, no necesario para la v1                                |
+| re_ice            | Igual                                                                          |
+| re_snow           | Igual                                                                          |
+| diagflag          | Flag de control                                                                |
+| do_radar_ref      | Flag de control                                                                |
+| has_reqc/reqi/reqs| Flags de control                                                                |
+| ids..kte          | Indices tecnicos del dominio                                                  |
+| rainncv           | Mas util como acumulado/diagnostico que como target principal                 |
+| snowncv           | Igual                                                                          |
+| graupelncv        | Igual                                                                          |
+| sr                | Utilidad menos directa para una primera version del surrogate                 |
+---------------------------------------------------------------------------------------------------
+
+
+RECOMENDACION FINAL DE DISEÑO
+-----------------------------
+
+La mejor recomendacion practica para empezar es:
+
+1. Construir un dataset "rico pero limpio".
+2. Guardar tanto estado pre/post como tendencias.
+3. No mezclar diagnosticos secundarios con variables fisicas primarias.
+
+Especificacion recomendada:
+
+X_minimo_recomendado =
+- tabs_pre
+- qv_pre
+- qc_pre
+- qr_pre
+- qi_pre
+- qs_pre
+- qg_pre
+- nn_pre
+- nc_pre
+- nr_pre
+- rho_pre
+- p_pre
+- dz
+- dt_sub
+
+Y_minimo_recomendado =
+- tabs_post
+- qv_post
+- qc_post
+- qr_post
+- qi_post
+- qs_post
+- qg_post
+- nc_post
+- nr_post
+
+Y_tendencias_recomendadas =
+- dtheta_mphys
+- dqv_mphys
+- dqc_mphys
+- dnc_mphys
+- dqr_mphys
+- dnr_mphys
+- dqi_mphys
+- dqs_mphys
+- dqg_mphys
+
+Metadata por muestra =
+- dt_model
+- nsub
+- column_index
+- itimestep
+- xland
+
+Atributos globales por archivo =
+- g, cpd, cpv, ccn0, rd, rv, t0c, ep1, ep2, qmin
+- xls, xlv0, xlf0, den0, denr, cliq, cice, psat
+- nombre del caso
+- configuracion del experimento
+
+
+Como organizar el dataset NetCDF
+--------------------------------
+
+Sugerencia de grupos logicos:
+
+Grupo input:
+- tabs_pre(sample,z)
+- theta_pre(sample,z)
+- qv_pre(sample,z)
+- qc_pre(sample,z)
+- qr_pre(sample,z)
+- qi_pre(sample,z)
+- qs_pre(sample,z)
+- qg_pre(sample,z)
+- nn_pre(sample,z)
+- nc_pre(sample,z)
+- nr_pre(sample,z)
+- rho_pre(sample,z)
+- p_pre(sample,z)
+- exner_pre(sample,z)
+- dz(sample,z)
+- dt_sub(sample)
+- dt_model(sample)
+- nsub(sample)
+
+Grupo output_state:
+- tabs_post(sample,z)
+- theta_post(sample,z)
+- qv_post(sample,z)
+- qc_post(sample,z)
+- qr_post(sample,z)
+- qi_post(sample,z)
+- qs_post(sample,z)
+- qg_post(sample,z)
+- nc_post(sample,z)
+- nr_post(sample,z)
+
+Grupo output_tendency:
+- dtheta_mphys(sample,z)
+- dqv_mphys(sample,z)
+- dqc_mphys(sample,z)
+- dnc_mphys(sample,z)
+- dqr_mphys(sample,z)
+- dnr_mphys(sample,z)
+- dqi_mphys(sample,z)
+- dqs_mphys(sample,z)
+- dqg_mphys(sample,z)
+
+Grupo diagnostics:
+- rain_surface(sample)
+- snow_surface(sample)
+- graupel_surface(sample)
+
+
+PARTE FINAL. COMO SE HARIA LUEGO PARA WRF
+-----------------------------------------
+
+La transicion a WRF no deberia empezar rediseñando todo desde cero. La
+mejor estrategia es tratar KiD/WDM6 como un prototipo metodologico para
+aprender lo siguiente:
+
+1. como definir X e Y;
+2. como interceptar la llamada a microfisica;
+3. como guardar muestras de forma consistente;
+4. como validar estabilidad y realismo del surrogate.
+
+Luego, en WRF, el trabajo seria parecido pero con diferencias clave.
+
+1. MISMA FILOSOFIA, OTRA INTERFAZ
+
+En WRF no tendras exactamente el mismo wrapper que en KiD, pero volvera
+a existir una rutina donde:
+- se arma el estado local;
+- se llama al esquema microfisico;
+- se actualizan arrays del modelo.
+
+La tarea sera localizar ese equivalente para WDM7.
+
+2. LAS VARIABLES BASE SERAN MUY PARECIDAS
+
+Esperarias volver a encontrar:
+- temperatura o theta
+- vapor
+- mixing ratios de hidrometeoros
+- numeros de particulas de las categorias que use WDM7
+- densidad/presion/geometria vertical
+- dt
+
+Por tanto, el diseño conceptual del dataset que hagas ahora en KiD no se
+perdera. Al contrario: sera la plantilla del caso WRF.
+
+3. WDM7 SERA MAS RICO QUE WDM6
+
+La extension a WRF/WDM7 probablemente implique:
+- alguna especie adicional o tratamiento mas rico;
+- mas variables pronosticas o diagnosticas;
+- mas sensibilidad al acoplamiento con el resto del modelo.
+
+Eso significa que:
+- el conjunto X podra crecer;
+- el conjunto Y podra crecer;
+- pero la estructura general del pipeline seguira siendo la misma.
+
+4. HABRA MAS COMPLEJIDAD DE ACOPLAMIENTO
+
+En KiD estas aislando bastante bien la microfisica.
+En WRF la salida del surrogate se acoplara a:
+- dinamica completa;
+- otras parametrizaciones;
+- integracion temporal del modelo real.
+
+Por eso la metodologia correcta es:
+
+KiD/WDM6:
+- aprender la interfaz
+- construir extractor
+- entrenar baseline
+- validar offline
+- validar online
+
+Despues WRF/WDM7:
+- localizar interfaz equivalente
+- adaptar extractor
+- reusar diseño del dataset
+- reentrenar o transferir
+- validar offline y online otra vez
+
+5. RECOMENDACION MUY IMPORTANTE PARA EL FUTURO
+
+Cuando pienses en WRF, intenta que el dataset de KiD ya quede diseñado
+con nombres fisicos y no solo nombres del codigo local.
+
+Ejemplo bueno:
+- qv_pre
+- qc_pre
+- qr_pre
+- rho_pre
+- p_pre
+- dt_sub
+
+Ejemplo menos portable:
+- Q_3D_local
+- array_tmp_1
+- field_after_pack
+
+Si desde ya usas nombres fisicos, luego el salto a WRF sera mucho mas
+natural.
+
+
+Resumen final
+-------------
+
+La mejor recomendacion es no meter "toda la firma de wdm6" como una sola
+bolsa de variables, sino separar:
+
+- entradas fisicas reales del operador;
+- constantes de configuracion;
+- salidas/diagnosticos;
+- controles tecnicos.
+
+Para entrenar el surrogate:
+
+- X debe representar el estado fisico real que entra al esquema;
+- Y debe representar el estado actualizado y/o las tendencias;
+- constantes y flags deben tratarse aparte.
+
+Eso te deja un diseño de dataset limpio, interpretable y facil de
+trasladar luego a WRF/WDM7.
+

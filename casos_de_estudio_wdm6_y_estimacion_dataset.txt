@@ -1,0 +1,605 @@
+CASOS DE ESTUDIO DISPONIBLES EN KiD/WDM6 Y ESTIMACION DEL DATASET
+=================================================================
+
+Objetivo de este documento
+--------------------------
+
+Este documento resume:
+
+1. los casos de estudio disponibles en el arbol actual de KiD;
+2. cuales son potencialmente utiles para el surrogate de WDM6;
+3. como estimar cuantos datos generaria cada caso;
+4. como comprobar y visualizar los resultados;
+5. si basta con usar los casos tal como estan o si conviene generar
+   variaciones adicionales.
+
+El contexto asumido es el siguiente:
+
+- la extraccion del dataset se hara en mphys_wdm6_interface;
+- la muestra se guardara una vez por llamada a microfisica y por columna;
+- se guardaran tanto estado post-microfisica como tendencias.
+
+
+1. Lo mas importante antes de empezar
+------------------------------------
+
+Hay una idea clave que conviene fijar desde el principio:
+
+- los casos de estudio definen el experimento fisico y temporal;
+- el dataset que saldra depende de como tu decidas extraerlo;
+- no depende solo del archivo .nml.
+
+En tu diseño actual, la extraccion ocurre en cada llamada a microfisica.
+Eso significa que el numero de muestras depende principalmente de:
+
+1. n_times = numero de timesteps de la simulacion;
+2. nx = numero de columnas horizontales que se recorran;
+3. si guardas una muestra por timestep o una por substep interno.
+
+En el diseño actual recomendado:
+
+- una muestra por timestep;
+- por columna;
+- no una muestra por substep.
+
+Entonces, de forma aproximada:
+
+numero_de_muestras_por_run = n_times * nx
+
+y como en KiD:
+
+n_times = int(tctrl(1) / dt)
+
+esto viene directamente del codigo de casos de prueba.
+
+
+2. Donde se define la duracion temporal del caso
+-----------------------------------------------
+
+En KiD, la duracion de una simulacion no la define dg_dt.
+
+La duracion base la define:
+
+- dt
+- tctrl(1)
+
+La relacion esta en el codigo de test cases:
+
+- n_times = int(maxT/dt)
+- normalmente maxT = tctrl(1)
+
+Por tanto:
+
+- dt controla el tamaño del paso temporal;
+- tctrl(1) controla el tiempo total de simulacion;
+- dg_dt controla solo cada cuanto se escriben diagnosticos estandar de KiD.
+
+Muy importante:
+
+si tu extractor de dataset va dentro de mphys_wdm6_interface y no lo
+condicionas con l_dgstep, entonces:
+
+- tu dataset se extraera en cada timestep;
+- dg_dt no limita el numero de muestras del dataset del surrogate.
+
+En otras palabras:
+
+- dg_dt afecta al NetCDF diagnostico de KiD;
+- no afecta al dataset del surrogate, salvo que tu decidas usarlo para
+  muestrear.
+
+
+3. Casos de estudio disponibles en el arbol actual
+--------------------------------------------------
+
+En el directorio namelists aparecen varios grupos:
+
+Casos 1D tipo warm:
+- 1D.nml
+- warm1.nml
+- warm2.nml
+- warm3.nml
+- warm5.nml
+- warm6.nml
+- warm7.nml
+
+Casos 2D:
+- SC_2D.nml
+- CU_2D.nml
+- ISDAC_2D.nml
+- SQUALL_2D.nml
+- WMO_CASE1.nml
+
+Casos profundos / mixed:
+- deep1.nml
+- deep2.nml
+- deep_ss.nml
+- mixed1.nml
+- mixed3.nml
+
+Templates intercomparison:
+- kida_icmw1D_bulk_template.nml
+- kida_icmw1D_bin_template.nml
+- kida_icmwSC_2d_bulk_template.nml
+- kida_icmwSC_2d_bin_template.nml
+- kida_SC_2D_bulk_template.nml
+- kida_SC_2D_bin_template.nml
+
+Casos especiales:
+- kida_icmwBOX_CE_bin_template.nml
+- kida_icmwBOX_COLL_bin_template.nml
+- kida_sedtest_bulk_template.nml
+- kida_sedtest_bin_template.nml
+
+
+4. Casos potenciales a utilizar para WDM6
+-----------------------------------------
+
+No todos los casos son igual de utiles para construir el primer surrogate.
+
+La mejor estrategia es pensar en capas de complejidad.
+
+
+4.1 Capa A: casos minimos para arrancar
+---------------------------------------
+
+Estos son los mejores para empezar porque son mas faciles de entender y
+de depurar.
+
+A1. warm1.nml
+- mphys_scheme='wdm6'
+- icase=101
+- dt=1.0
+- tctrl(1)=3600.
+- tctrl(2)=600.
+- wctrl(1)=2.0
+
+Valor:
+- caso 1D sencillo y controlado;
+- excelente para validar el extractor y el primer dataset;
+- bajo costo y facil interpretacion.
+
+Muestras esperadas:
+- n_times = 3600 / 1 = 3600
+- con nx=1 -> 3600 muestras por run
+
+Comentario:
+- es probablemente el mejor primer caso para desarrollar y probar.
+
+
+A2. warm2.nml
+- mphys_scheme='wdm6'
+- icase=102
+- dt=1
+- dg_dt=10
+- no se ve tctrl explicitamente en este namelist
+
+Valor:
+- util para explorar otro caso warm con configuracion distinta;
+- buena opcion como segundo caso 1D.
+
+Muestras esperadas:
+- depende del default interno del icase=102;
+- en muchos casos 1D el default es 3600 s, por lo que probablemente
+  rondaria 3600 muestras si dt=1 y nx=1.
+
+Comentario:
+- hay que verificar el default exacto del caso 102 si se va a usar de
+  forma sistematica.
+
+
+A3. deep2.nml
+- mphys_scheme='wdm6'
+- icase=302
+- dt=1
+- dg_dt=60
+
+Valor:
+- introduce un regimen mas profundo/mixto;
+- permite sacar al surrogate del caso warm sencillo.
+
+Muestras esperadas:
+- dependen del default del caso 302 en test_cases;
+- si no se fija tctrl, el codigo del caso define un default interno.
+
+Comentario:
+- muy util como ampliacion del dominio fisico, pero no como primer paso.
+
+
+A4. SQUALL_2D.nml
+- mphys_scheme='wdm6'
+- icase=605
+- dt=2.0
+- tctrl(1)=3600.
+
+Valor:
+- caso 2D mas exigente;
+- introduce una dinamica bastante distinta.
+
+Muestras esperadas:
+- n_times = 3600 / 2 = 1800
+- numero total = 1800 * nx
+
+Comentario muy importante:
+- si tu compilacion actual usa DEF_NX=1, en la practica no estas
+  explotando el caracter 2D del caso;
+- para sacarle valor real como fuente de dataset 2D deberias compilar con
+  un nx apropiado para ese caso.
+
+
+4.2 Capa B: templates metodologicos para un surrogate serio
+-----------------------------------------------------------
+
+Estos no son solo "casos", sino plantillas pensadas para barridos
+controlados.
+
+B1. kida_icmw1D_bulk_template.nml
+- mphys_scheme='wdm6'
+- icase=101
+- dt=1.0
+- tctrl(1)=3600.
+- tctrl(2)=600.
+- dg_dt=10.0
+- wctrl(1)=3.00
+
+Valor:
+- es muy bueno porque ya esta pensado para el intercomparison;
+- te da una base clara para variar parametros como updraft y aerosol/Nd.
+
+Muestras esperadas:
+- 3600 por run si nx=1
+
+Comentario:
+- mejor que un solo warm fijo si quieres empezar a construir un dataset
+  sistematico y no solo de prueba.
+
+
+B2. kida_icmwSC_2d_bin_template.nml
+- en tu copia aparece con mphys_scheme='wdm6'
+- icase=650
+- dt=1.0
+- dg_dt=60.0
+- tctrl(1)=10800.
+- wctrl(1)=0.25
+- smax_limit_time y no_precip_time forman parte del spin-up recomendado
+
+Valor:
+- muy interesante para construir datasets mas realistas con fase de
+  spin-up y precipitacion activada mas tarde;
+- sirve como puente natural hacia casos mas complejos.
+
+Muestras esperadas:
+- n_times = 10800 / 1 = 10800
+- total = 10800 * nx
+
+Comentario:
+- este caso ya se parece mucho mas a un dataset de entrenamiento serio;
+- si nx>1 real, el numero de muestras crece muy rapido.
+
+
+4.3 Casos que no pondria como prioridad para la v1
+--------------------------------------------------
+
+warm3.nml
+- usa mphys_scheme='4A'
+- no sirve como caso directo de WDM6
+
+SC_2D.nml, CU_2D.nml, ISDAC_2D.nml, WMO_CASE1.nml
+- en las copias que revisamos no usan WDM6 en el namelist principal
+- sirven como referencia de fisica/caso
+- pero no son el punto mas directo para tu pipeline WDM6 actual
+
+BOX_CE y BOX_COLL
+- son muy interesantes para aislar procesos
+- pero son mas especiales
+- los dejaria para una fase posterior de validacion fisica fina, no como
+  primer dataset generalista
+
+sedtest
+- muy util para pruebas concretas de sedimentacion
+- no lo usaria como caso principal para entrenar el surrogate completo
+
+
+5. Recomendacion de conjunto inicial de casos
+---------------------------------------------
+
+Si tuviera que empezar bien, pero sin hacerlo enorme desde el primer dia,
+yo haria esto:
+
+Conjunto inicial minimo:
+1. warm1.nml
+2. kida_icmw1D_bulk_template.nml
+3. deep2.nml
+
+Conjunto inicial ampliado:
+1. warm1.nml
+2. warm2.nml
+3. kida_icmw1D_bulk_template.nml
+4. deep2.nml
+5. kida_icmwSC_2d_bin_template.nml
+
+La logica es:
+- empezar por 1D simple;
+- añadir variabilidad en aerosol/updraft;
+- añadir un caso dinamicamente distinto;
+- y luego introducir un 2D mas rico.
+
+
+6. Cuantos datos genera cada caso realmente
+-------------------------------------------
+
+Esta es la parte mas importante para quitar la incertidumbre.
+
+6.1 Regla base
+
+Con tu estrategia actual:
+
+muestras_por_run = n_times * nx
+
+donde:
+
+n_times = int(tctrl(1)/dt)
+
+6.2 Ejemplos concretos
+
+warm1.nml
+- dt = 1
+- tctrl(1) = 3600
+- nx = 1
+- muestras = 3600
+
+kida_icmw1D_bulk_template.nml
+- dt = 1
+- tctrl(1) = 3600
+- nx = 1
+- muestras = 3600
+
+SQUALL_2D.nml
+- dt = 2
+- tctrl(1) = 3600
+- muestras = 1800 * nx
+
+kida_icmwSC_2d_bin_template.nml
+- dt = 1
+- tctrl(1) = 10800
+- muestras = 10800 * nx
+
+6.3 Si guardas perfiles verticales
+
+Cada muestra no es un escalar.
+Cada muestra contiene un perfil vertical de longitud nz.
+
+En tu compilacion actual:
+- nz = 120
+
+Por tanto, 3600 muestras no significa 3600 numeros.
+Significa 3600 perfiles de 120 niveles para cada variable.
+
+Si guardas por ejemplo 15 variables en X y 18 en Y:
+
+datos_totales_aprox = muestras * nz * numero_de_variables
+
+Ejemplo orientativo:
+- 3600 muestras
+- 120 niveles
+- 30 variables
+
+=> 3600 * 120 * 30 = 12,960,000 valores
+
+Eso ya es un dataset perfectamente util para una primera fase.
+
+
+7. Entonces, es suficiente?
+---------------------------
+
+Respuesta corta:
+
+- un solo caso no es suficiente para un surrogate robusto;
+- unos pocos casos bien elegidos si pueden ser suficientes para una v1;
+- para un surrogate "completo" de verdad necesitarias barridos de
+  parametros, no solo correr los namelists tal cual.
+
+7.1 Lo que si es suficiente
+
+Para:
+- probar la extraccion;
+- verificar formato;
+- entrenar un baseline inicial;
+- estudiar estabilidad offline;
+- entender relaciones basicas del esquema;
+
+casos como warm1 + otro 1D + un caso mas complejo pueden ser suficientes.
+
+7.2 Lo que no es suficiente
+
+Para afirmar que tienes un surrogate general de WDM6, no bastaria con:
+- un solo warm1;
+- o solo los namelists tal como vienen.
+
+Te faltaria cubrir:
+- distintas concentraciones de aerosol o Nd;
+- distintas intensidades de updraft;
+- distintos regímenes de nube;
+- distintos tiempos de spin-up;
+- casos con y sin precipitación dominante;
+- transiciones warm -> mixed en la medida de lo posible.
+
+
+8. Es mejor usarlos tal como estan?
+-----------------------------------
+
+Mi recomendacion es:
+
+fase 1:
+- si, usarlos casi tal como estan
+
+fase 2:
+- no quedarse solo con eso
+
+Mas concretamente:
+
+Usarlos tal como estan es bueno para:
+- comprobar que el pipeline funciona;
+- obtener primeros datasets coherentes;
+- no introducir demasiadas incertidumbres al principio.
+
+Pero despues conviene generar familias de casos variando:
+- wctrl
+- aerosol_init o Nd equivalente
+- dt si quieres robustez temporal
+- switches como precipitation on/off en casos donde tenga sentido
+
+O sea:
+
+no tocar demasiado al principio;
+pero no considerar los namelists originales como dataset final suficiente.
+
+
+9. Como comprobar o visualizar estos datasets
+---------------------------------------------
+
+Hay dos tipos de salida que te interesan:
+
+A. Salida diagnostica de KiD
+- los .nc que ya genera el modelo
+
+B. Tu futuro dataset del surrogate
+- el archivo NetCDF que tu extractor escriba
+
+9.1 Comprobar rapido desde terminal
+
+Para un NetCDF existente:
+
+- ver dimensiones y variables:
+  ncdump -h archivo.nc
+
+- ver tamaño del archivo:
+  ls -lh archivo.nc
+
+- inspeccionar metadata:
+  ncdump -h archivo.nc | less
+
+9.2 Visualizar con Python
+
+La opcion mas comoda es usar:
+- xarray
+- matplotlib
+
+Ejemplo tipico:
+
+```python
+import xarray as xr
+
+ds = xr.open_dataset("archivo.nc")
+print(ds)
+print(ds["qc_pre"])
+ds["qc_pre"].isel(sample=0).plot()
+```
+
+Para comprobar el numero de muestras:
+
+```python
+print(ds.dims)
+```
+
+Y para una variable en el tiempo:
+
+```python
+ds["rain_surface"].plot()
+```
+
+9.3 Visualizacion grafica sin programar demasiado
+
+Opciones:
+- Panoply
+- ncview
+
+Son utiles para:
+- inspeccion rapida
+- revisar dimensiones
+- detectar valores absurdos
+
+9.4 Que revisaria yo al principio
+
+Antes de entrenar nada:
+
+1. shape del dataset
+2. número total de samples
+3. perfiles verticales de varias muestras aleatorias
+4. histogramas/log-histogramas de qc, qr, nc, nr
+5. presencia de negativos o NaN
+6. percentiles extremos
+
+
+10. Recomendacion operativa final
+---------------------------------
+
+La recomendacion mas equilibrada para empezar seria:
+
+Paso 1.
+Implementar el extractor y probarlo con warm1.nml
+
+Paso 2.
+Confirmar:
+- numero de muestras
+- shapes
+- units
+- valores fisicamente razonables
+
+Paso 3.
+Ampliar a:
+- kida_icmw1D_bulk_template.nml
+- deep2.nml
+
+Paso 4.
+Cuando eso este estable, pasar a un caso 2D seleccionado:
+- preferiblemente uno tipo SC template o SQUALL_2D
+
+Paso 5.
+Solo despues de eso construir barridos sistematicos de parametros.
+
+
+11. Conclusiones claras
+-----------------------
+
+1. Los casos de estudio si definen la evolucion temporal del modelo:
+   principalmente mediante dt y tctrl.
+
+2. dg_dt no define cuantas muestras tendra tu dataset del surrogate si
+   extraes en cada llamada a microfisica.
+
+3. Con tu diseño actual:
+   muestras_por_run = n_times * nx
+
+4. Un solo caso no es suficiente para un surrogate completo.
+
+5. Un conjunto pequeño de casos bien elegidos si es suficiente para una
+   primera version del surrogate y para validar el pipeline.
+
+6. La mejor estrategia es:
+   empezar con casos tal como estan,
+   y despues crear familias parametrizadas.
+
+
+12. Recomendacion personal concreta
+-----------------------------------
+
+Si hoy tuviera que arrancar tu pipeline de dataset, haria:
+
+Fase de prueba:
+- warm1.nml
+
+Fase de arranque real:
+- warm1.nml
+- kida_icmw1D_bulk_template.nml
+- deep2.nml
+
+Fase de ampliacion:
+- añadir un 2D tipo kida_icmwSC_2d_bin_template.nml o SQUALL_2D.nml
+
+Eso te da una progresion muy razonable:
+- simple
+- controlada
+- crecientemente rica
+- sin entrar demasiado pronto en la complejidad maxima.
+

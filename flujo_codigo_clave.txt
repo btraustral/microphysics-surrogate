@@ -1,0 +1,99 @@
+
+ARCHIVOS INVOLUCRADOS:
+- mphys_interface.f90
+- mphys_wdm6.f90
+- module_mp_wdm6.f90
+
+OTRAS CONSIDERACIONES: 
+-KiD trabaja con arrays 1D por columna como th1d, qv1d, qc1d, qr1d, etc.
+-WDM6 espera arrays con forma tipo WRF, o sea 3D
+
+FLUJO DE LA MICROFISICA WDM6:
+
+KiD decide el esquema en el archivo: mphys_interface.f90 (linea 39).
+
+Si el esquema elegido (scheme_id) es "imphys_wdm6" se llama a la subrutina e interfaz: "mphys_wdm6_interface()".
+
+Esta interfaz esta en el archivo mphys_wdm6.f90 (linea 35), esa interfaz prepara las entradas y llama a "wdm6()" (linea 277) del mismo archivo.
+
+*Dado que la subrutina mphys_wdm6_interface() es quien prepara todo para llamar y recibir la subrutina de wdm6() es aqui donde debemos extraer los datos.
+
+Esta subrutina "wdm6()" se encuentra en el archivo module_mp_wdm6.f90 (linea 127).
+
+
+
+----CODIGO SUBRUTINA WDM6----
+subroutine wdm6(th, q, qc, qr, qi, qs, qg,             &
+                nn, nc, nr,                            &
+                den, pii, p, delz,                     &
+                delt,g, cpd, cpv, ccn0, rd, rv, t0c,   &
+                ep1, ep2, qmin,                        &
+                xls, xlv0, xlf0, den0, denr,           &
+                cliq,cice,psat,                        &
+                xland,                                 &
+                rain, rainncv,                         &
+                snow, snowncv,                         &
+                sr,                                    &
+                den_out, Dmp_out, N0p_out,             &
+                refl_10cm, diagflag, do_radar_ref,     &
+                graupel, graupelncv,                   &
+                itimestep,                             &
+                has_reqc, has_reqi, has_reqs,          &
+                re_cloud, re_ice,   re_snow,           &
+                ids,ide, jds,jde, kds,kde,             &
+                ims,ime, jms,jme, kms,kme,             &
+                its,ite, jts,jte, kts,kte              &
+                                                       )
+
+----ENTRADAS----
+   integer                                   , intent(in   ) :: itimestep
+   integer                                   , intent(in   ) ::                &
+                                                    ids,ide, jds,jde, kds,kde, &
+                                                    ims,ime, jms,jme, kms,kme, &
+                                                    its,ite, jts,jte, kts,kte
+   real                                      , intent(in   ) :: delt, g, ccn0, &
+                                                                rd, rv, t0c,   &
+                                                                cpd, cpv,      &
+                                                                den0, qmin,    &
+                                                                ep1, ep2, xls, &
+                                                                xlv0, xlf0,    &
+                                                                cliq, cice,    &
+                                                                psat, denr
+   real, dimension(ims:ime,jms:jme)          , intent(in   ) :: xland
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(in   ) :: den
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(in   ) :: pii
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(in   ) :: p
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(in   ) :: delz
+   integer                                 , intent(in   ) :: has_reqc
+   integer                                 , intent(in   ) :: has_reqi
+   integer                                 , intent(in   ) :: has_reqs
+   logical                       , optional, intent(in   ) :: diagflag
+   integer                       , optional, intent(in   ) :: do_radar_ref
+
+----ENTRADAS / SALIDAS----
+
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: th
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: q
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: qc
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: qi
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: qr
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: qs
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: qg
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: nn
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: nc
+   real, dimension(ims:ime,kms:kme,jms:jme)  , intent(inout) :: nr
+   real, dimension(ims:ime,jms:jme)          , intent(inout) :: rain
+   real, dimension(ims:ime,jms:jme)          , intent(inout) :: rainncv
+   real, dimension(ims:ime,jms:jme)          , intent(inout) :: sr
+   real, dimension(ims:ime,jms:jme), optional, intent(inout) :: snow
+   real, dimension(ims:ime,jms:jme), optional, intent(inout) :: snowncv
+   real, dimension(ims:ime,jms:jme), optional, intent(inout) :: graupel
+   real, dimension(ims:ime,jms:jme), optional, intent(inout) :: graupelncv
+real, dimension(ims:ime,kms:kme,jms:jme) ,optional , intent(inout) :: den_out       &
+                                                                      ,Dmp_out       &
+                                                                      ,N0p_out
+
+   real, dimension(ims:ime,kms:kme,jms:jme), intent(inout) :: re_cloud
+   real, dimension(ims:ime,kms:kme,jms:jme), intent(inout) :: re_ice
+   real, dimension(ims:ime,kms:kme,jms:jme), intent(inout) :: re_snow
+   real, dimension(ims:ime,kms:kme,jms:jme), intent(inout) :: refl_10cm

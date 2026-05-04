@@ -8,6 +8,7 @@ module mphys_wdm6
                          RLVAP, RLSUB, RLFUS, tk0c, rhoW, Cwater, Cice
   use module_mp_wdm6, only : wdm6, wdm6init
   use diagnostics,      only : save_dg, i_dgtime
+  use dataset_wdm6_extract, only : append_wdm6_sample
 
   implicit none
   private
@@ -46,6 +47,10 @@ contains
     ! ===== pre-state copies =====
     real(wp) :: theta0(nz), qv0(nz), qc0(nz), qr0(nz), qi0(nz), qs0(nz), qg0(nz)
     real(wp) :: nc0(nz), nr0(nz), ni0(nz)
+
+    ! ===== exact WDM6 input state copies =====
+    real(wp) :: th_in(nz), tabs_in(nz), qv_in(nz), qc_in(nz), qr_in(nz), qi_in(nz), qs_in(nz), qg_in(nz)
+    real(wp) :: nn_in(nz), nc_in(nz), nr_in(nz), rho_in(nz), p_in(nz), exner_in(nz), dz_in(nz)
 
     ! ===== 3D (1×nz×1) REAL*4 for WDM6 =====
     real(real32) :: TH_3D(1,nz,1), TABS_3D(1,nz,1)
@@ -92,6 +97,7 @@ contains
     real(wp) :: cloud_num (nz),  rain_num (nz),  ice_num (nz)
     real(wp) :: cloud_mass_mphys(nz), rain_mass_mphys(nz), ice_mass_mphys(nz), snow_mass_mphys(nz), graupel_mass_mphys(nz)
     real(wp) :: cloud_num_mphys (nz), rain_num_mphys (nz), ice_num_mphys (nz)
+    real(wp) :: dqi_mphys_out(nz), dni_mphys_out(nz), dqs_mphys_out(nz), dqg_mphys_out(nz)
     character(16) :: units_num, units_num_s1
 
     ! RH diagnostics
@@ -132,6 +138,10 @@ contains
       pptsnow  = 0.0_wp
       pptgraul = 0.0_wp
       pptice   = 0.0_wp
+      dqi_mphys_out(:) = 0.0_wp
+      dni_mphys_out(:) = 0.0_wp
+      dqs_mphys_out(:) = 0.0_wp
+      dqg_mphys_out(:) = 0.0_wp
 
       ! ---- build 1D state (including adv/div) ----
       do k=1,nz
@@ -272,6 +282,33 @@ contains
       end if
       dt_sub = dt_s/real(nsub,real32)
 
+      ! DATASET INPUT POINT:
+      ! Insert dataset extraction here if you want the exact state that will
+      ! be passed to WDM6, including the effective microphysics substep dt_sub.
+      ! At this point the pre-microphysics state is fully prepared in:
+      !   th1d/t1d, qv1d, qc1d, qr1d, qi1d, qs1d, qg1d,
+      !   nc1d, nr1d, rho1d, p1d, pi1d, dz1d
+      ! and also packed into:
+      !   TH_3D or TABS_3D, Q_3D, QC_3D, QR_3D, QI_3D, QS_3D, QG_3D,
+      !   NN_3D, NC_3D, NR_3D, DEN_3D, PII_3D, P3D_3D, DELZ_3D
+      ! Recommended metadata to save here:
+      !   i, nsub, dt_s, dt_sub
+      th_in(:)    = th1d(:)
+      tabs_in(:)  = t1d(:)
+      qv_in(:)    = qv1d(:)
+      qc_in(:)    = qc1d(:)
+      qr_in(:)    = qr1d(:)
+      qi_in(:)    = qi1d(:)
+      qs_in(:)    = qs1d(:)
+      qg_in(:)    = qg1d(:)
+      nn_in(:)    = real(NN_3D(1,:,1), wp)
+      nc_in(:)    = nc1d(:)
+      nr_in(:)    = nr1d(:)
+      rho_in(:)   = rho1d(:)
+      p_in(:)     = p1d(:)
+      exner_in(:) = pi1d(:)
+      dz_in(:)    = dz1d(:)
+
       do isub=1,nsub
         if (WDM6_EXPECTS_THETA) then
           call wdm6( TH_3D, Q_3D, QC_3D, QR_3D, QI_3D, QS_3D, QG_3D,            &
@@ -333,6 +370,17 @@ contains
           th1d(k) = max( real(TABS_3D(1,k,1), wp) / max(pi1d(k),1.0e-6_wp), 150.0_wp )
         end if
       end do
+
+      ! DATASET OUTPUT POINT:
+      ! Insert dataset extraction here if you want the post-WDM6 state
+      ! immediately after unpacking the updated fields and before extra
+      ! diagnostics are computed.
+      ! At this point the post-microphysics state is available in:
+      !   th1d, qv1d, qc1d, qr1d, qi1d, qs1d, qg1d, nc1d, nr1d
+      ! and the corresponding packed arrays still contain the WDM6 outputs:
+      !   TH_3D or TABS_3D, Q_3D, QC_3D, QR_3D, QI_3D, QS_3D, QG_3D,
+      !   NC_3D, NR_3D, RAIN_3D, SNOW_3D, GRAUPEL_3D
+      ! This is the cleanest point to build targets Y from updated states.
 
       ! ---- RH diagnostics ----
       if (nx == 1) then
@@ -437,6 +485,10 @@ contains
         cloud_num_mphys    (k) = dhydrometeors_mphys(k,i,1)%moments(1,2)
         rain_num_mphys     (k) = dhydrometeors_mphys(k,i,2)%moments(1,2)
         if (nspecies>=3) ice_num_mphys     (k) = dhydrometeors_mphys(k,i,3)%moments(1,2)
+        if (nspecies>=3) dqi_mphys_out(k) = dhydrometeors_mphys(k,i,3)%moments(1,1)
+        if (nspecies>=3) dni_mphys_out(k) = dhydrometeors_mphys(k,i,3)%moments(1,2)
+        if (nspecies>=4) dqs_mphys_out(k) = dhydrometeors_mphys(k,i,4)%moments(1,1)
+        if (nspecies>=5) dqg_mphys_out(k) = dhydrometeors_mphys(k,i,5)%moments(1,1)
       end do
 
       call save_dg(dtheta_mphys(:,i), 'tendency_theta_mphys', i_dgtime, 'K s-1', dim='z')
@@ -451,6 +503,16 @@ contains
       call save_dg(cloud_num_mphys, 'cloud_number_mphys', i_dgtime, units_num_s1, dim='z')
       call save_dg(rain_num_mphys , 'rain_number_mphys' , i_dgtime, units_num_s1, dim='z')
       if (nspecies>=3) call save_dg(ice_num_mphys , 'ice_number_mphys'  , i_dgtime, units_num_s1, dim='z')
+
+      call append_wdm6_sample( i, nsub, real(dt_s,wp), real(dt_sub,wp), z,                &
+                               tabs_in, th_in, qv_in, qc_in, qr_in, qi_in, qs_in, qg_in,  &
+                               nn_in, nc_in, nr_in, rho_in, p_in, exner_in, dz_in,         &
+                               th1d(:)*pi1d(:), th1d, qv1d, qc1d, qr1d, qi1d, qs1d, qg1d,  &
+                               nc1d, nr1d, dtheta_mphys(:,i), dqv_mphys(:,i),               &
+                               cloud_mass_mphys, cloud_num_mphys, rain_mass_mphys,          &
+                               rain_num_mphys, dqi_mphys_out, dni_mphys_out,                &
+                               dqs_mphys_out, dqg_mphys_out,                                 &
+                               pptrain, pptsnow, pptgraul )
 
     end do  ! i
 

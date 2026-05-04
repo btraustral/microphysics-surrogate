@@ -71,6 +71,7 @@ $(OBJDIR)/test_cases.o: $(OBJDIR)/derived_fields.o $(OBJDIR)/column_variables.o 
 $(OBJDIR)/set_profiles.o: $(OBJDIR)/switches.o $(OBJDIR)/input_variables.o $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o $(OBJDIR)/test_cases.o $(OBJDIR)/test_cases_2d.o
 $(OBJDIR)/header_data.o: $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o
 $(OBJDIR)/namelists.o: $(OBJDIR)/switches.o $(OBJDIR)/header_data.o $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o
+$(OBJDIR)/dataset_wdm6_extract.o: $(OBJDIR)/namelists.o $(OBJDIR)/runtime.o $(OBJDIR)/typeKind.o
 
 # Stepfields
 $(OBJDIR)/stepfields.o: $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o
@@ -84,7 +85,7 @@ $(OBJDIR)/mphys_thompson07.o: $(OBJDIR)/module_mp_thompson07.o $(OBJDIR)/paramet
 
 # wdm6 - MODIFICACIÓN: Añadir module_model_constants Y module_mp_radar como dependencias
 $(OBJDIR)/module_mp_wdm6.o: $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o $(OBJDIR)/module_model_constants.o $(OBJDIR)/module_mp_radar.o
-$(OBJDIR)/mphys_wdm6.o: $(OBJDIR)/module_mp_wdm6.o $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o $(OBJDIR)/module_model_constants.o $(OBJDIR)/module_mp_radar.o
+$(OBJDIR)/mphys_wdm6.o: $(OBJDIR)/dataset_wdm6_extract.o $(OBJDIR)/module_mp_wdm6.o $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o $(OBJDIR)/module_model_constants.o $(OBJDIR)/module_mp_radar.o
 
 # Thompson09
 $(OBJDIR)/module_mp_thompson09.o: $(OBJDIR)/parameters.o $(OBJDIR)/typeKind.o
@@ -124,6 +125,7 @@ $(OBJDIR)/main.o: \
     $(OBJDIR)/set_profiles.o \
     $(OBJDIR)/runtime.o \
     $(OBJDIR)/namelists.o \
+    $(OBJDIR)/dataset_wdm6_extract.o \
     $(OBJDIR)/parameters.o \
     $(OBJDIR)/typeKind.o \
     $(OBJDIR)/module_model_constants.o \

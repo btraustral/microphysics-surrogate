@@ -22,6 +22,7 @@ Module main
   Use interpolation, only : interpolate_input, interpolate_forcing
   Use diagnostics,   only : save_diagnostics_1d, save_diagnostics_2d, &
        write_diagnostics, query_dgstep
+  Use dataset_wdm6_extract, only : close_wdm6_dataset
   Use derived_fields, only : calc_derived_fields
   Use advection_interface, only : advect_column
   Use mphys_interface, only : mphys_column
@@ -98,6 +99,7 @@ contains
     end do
 
     if (l_write_dgs) call write_diagnostics
+    call close_wdm6_dataset
 
   end subroutine main_loop
 

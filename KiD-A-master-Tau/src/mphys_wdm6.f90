@@ -433,15 +433,17 @@ contains
       rain_num (:) = nr1d(:)
       if (nspecies>=3) ice_num(:) = ni1d(:)
 
-      call save_dg(cloud_mass, 'cloud_mass', i_dgtime, trim(mom_units(1)), dim='z')
-      call save_dg(rain_mass , 'rain_mass' , i_dgtime, trim(mom_units(1)), dim='z')
-      if (nspecies>=3) call save_dg(ice_mass,    'ice_mass',    i_dgtime, trim(mom_units(1)), dim='z')
-      if (nspecies>=4) call save_dg(snow_mass,   'snow_mass',   i_dgtime, trim(mom_units(1)), dim='z')
-      if (nspecies>=5) call save_dg(graupel_mass,'graupel_mass',i_dgtime, trim(mom_units(1)), dim='z')
+      if (nx == 1) then
+        call save_dg(cloud_mass, 'cloud_mass', i_dgtime, trim(mom_units(1)), dim='z')
+        call save_dg(rain_mass , 'rain_mass' , i_dgtime, trim(mom_units(1)), dim='z')
+        if (nspecies>=3) call save_dg(ice_mass,    'ice_mass',    i_dgtime, trim(mom_units(1)), dim='z')
+        if (nspecies>=4) call save_dg(snow_mass,   'snow_mass',   i_dgtime, trim(mom_units(1)), dim='z')
+        if (nspecies>=5) call save_dg(graupel_mass,'graupel_mass',i_dgtime, trim(mom_units(1)), dim='z')
 
-      call save_dg(cloud_num, 'cloud_number', i_dgtime, units_num, dim='z')
-      call save_dg(rain_num , 'rain_number' , i_dgtime, units_num, dim='z')
-      if (nspecies>=3) call save_dg(ice_num , 'ice_number'  , i_dgtime, units_num, dim='z')
+        call save_dg(cloud_num, 'cloud_number', i_dgtime, units_num, dim='z')
+        call save_dg(rain_num , 'rain_number' , i_dgtime, units_num, dim='z')
+        if (nspecies>=3) call save_dg(ice_num , 'ice_number'  , i_dgtime, units_num, dim='z')
+      end if
 
       ! ---- Back-out microphysical tendencies ----
       do k=1,nz
@@ -491,18 +493,20 @@ contains
         if (nspecies>=5) dqg_mphys_out(k) = dhydrometeors_mphys(k,i,5)%moments(1,1)
       end do
 
-      call save_dg(dtheta_mphys(:,i), 'tendency_theta_mphys', i_dgtime, 'K s-1', dim='z')
-      call save_dg(dqv_mphys(:,i),     'tendency_qv_mphys',   i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+      if (nx == 1) then
+        call save_dg(dtheta_mphys(:,i), 'tendency_theta_mphys', i_dgtime, 'K s-1', dim='z')
+        call save_dg(dqv_mphys(:,i),     'tendency_qv_mphys',   i_dgtime, trim(mom_units(1))//' s-1', dim='z')
 
-      call save_dg(cloud_mass_mphys, 'cloud_mass_mphys', i_dgtime, trim(mom_units(1))//' s-1', dim='z')
-      call save_dg(rain_mass_mphys , 'rain_mass_mphys' , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
-      if (nspecies>=3) call save_dg(ice_mass_mphys   , 'ice_mass_mphys'   , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
-      if (nspecies>=4) call save_dg(snow_mass_mphys  , 'snow_mass_mphys'  , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
-      if (nspecies>=5) call save_dg(graupel_mass_mphys,'graupel_mass_mphys',i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+        call save_dg(cloud_mass_mphys, 'cloud_mass_mphys', i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+        call save_dg(rain_mass_mphys , 'rain_mass_mphys' , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+        if (nspecies>=3) call save_dg(ice_mass_mphys   , 'ice_mass_mphys'   , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+        if (nspecies>=4) call save_dg(snow_mass_mphys  , 'snow_mass_mphys'  , i_dgtime, trim(mom_units(1))//' s-1', dim='z')
+        if (nspecies>=5) call save_dg(graupel_mass_mphys,'graupel_mass_mphys',i_dgtime, trim(mom_units(1))//' s-1', dim='z')
 
-      call save_dg(cloud_num_mphys, 'cloud_number_mphys', i_dgtime, units_num_s1, dim='z')
-      call save_dg(rain_num_mphys , 'rain_number_mphys' , i_dgtime, units_num_s1, dim='z')
-      if (nspecies>=3) call save_dg(ice_num_mphys , 'ice_number_mphys'  , i_dgtime, units_num_s1, dim='z')
+        call save_dg(cloud_num_mphys, 'cloud_number_mphys', i_dgtime, units_num_s1, dim='z')
+        call save_dg(rain_num_mphys , 'rain_number_mphys' , i_dgtime, units_num_s1, dim='z')
+        if (nspecies>=3) call save_dg(ice_num_mphys , 'ice_number_mphys'  , i_dgtime, units_num_s1, dim='z')
+      end if
 
       call append_wdm6_sample( i, nsub, real(dt_s,wp), real(dt_sub,wp), z,                &
                                tabs_in, th_in, qv_in, qc_in, qr_in, qi_in, qs_in, qg_in,  &

@@ -10,6 +10,7 @@ KiD-A-master-Tau/bin_*/
 KiD-A-master-Tau/obj/
 KiD-A-master-Tau/obj_*/
 KiD-A-master-Tau/output/
+KiD-A-master-Tau/outputs/
 KiD-A-master-Tau/namelists/*.nc
 KiD-A-master-Tau/namelists/*_out.nml
 datasets/

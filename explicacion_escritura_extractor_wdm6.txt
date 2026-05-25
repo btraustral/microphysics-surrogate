@@ -1,0 +1,638 @@
+EXPLICACION DEL PROCESO DE ESCRITURA DEL EXTRACTOR WDM6
+=======================================================
+
+Objetivo de este documento
+--------------------------
+
+Este documento explica de forma practica:
+
+1. como se implemento la escritura del dataset del esquema WDM6;
+2. que hace cada parte del extractor;
+3. que modificaciones hubo que introducir en el codigo base de KiD;
+4. como interpretar esta implementacion si vienes de C.
+
+
+1. Idea general
+---------------
+
+La extraccion se implemento para guardar, en cada llamada al esquema
+microfisico WDM6:
+
+- el estado de entrada al esquema;
+- el estado de salida del esquema;
+- las tendencias microfisicas calculadas por KiD;
+- algunos metadatos del paso temporal.
+
+La escritura se hace a un CSV:
+
+- datasets/<nombre_del_caso>/wdm6_samples.csv
+
+y ademas se genera:
+
+- datasets/<nombre_del_caso>/metadata.txt
+
+
+2. Como pensar esto si vienes de C
+----------------------------------
+
+En C normalmente uno haria algo como:
+
+1. crear el directorio si no existe;
+2. abrir un FILE* con fopen(..., "w");
+3. escribir cabecera con fprintf(...);
+4. escribir una fila por muestra con fprintf(...);
+5. hacer fflush(...);
+6. cerrar con fclose(...).
+
+En Fortran hice exactamente esa idea, pero usando:
+
+- open(...)
+- write(...)
+- flush(...)
+- close(...)
+
+La diferencia principal es que Fortran no usa FILE* sino una "unidad
+logica" de archivo, que aqui se llama:
+
+- writer_unit
+
+Esa unidad logica es el equivalente practico al handle del archivo.
+
+
+3. Archivo principal del escritor
+---------------------------------
+
+El extractor de escritura esta encapsulado en el archivo:
+
+- KiD-A-master-Tau/src/dataset_wdm6_extract.f90
+
+Este archivo define el modulo:
+
+- dataset_wdm6_extract
+
+y dentro de el hay tres piezas principales:
+
+- init_wdm6_dataset
+- append_wdm6_sample
+- close_wdm6_dataset
+
+
+4. Variables internas del escritor
+----------------------------------
+
+Dentro de dataset_wdm6_extract.f90 se definieron estas variables
+persistentes:
+
+- writer_initialized
+  indica si el CSV ya fue abierto o no.
+
+- writer_unit
+  es la unidad logica de Fortran asociada al archivo CSV.
+
+- sample_id
+  contador de muestras extraidas.
+
+- dataset_dir
+  ruta del directorio de salida del caso.
+
+- csv_path
+  ruta al archivo wdm6_samples.csv.
+
+- meta_path
+  ruta al archivo metadata.txt.
+
+- case_name
+  nombre del caso deducido desde el namelist, por ejemplo warm1.
+
+
+5. Como se determina el nombre del caso
+---------------------------------------
+
+El extractor usa la variable:
+
+- fileName
+
+del modulo namelists.
+
+Esa variable contiene el nombre del namelist usado en la ejecucion,
+por ejemplo:
+
+- namelists/warm1.nml
+
+Luego se aplica una funcion auxiliar:
+
+- basename_noext(path)
+
+que elimina:
+
+- el directorio;
+- la extension .nml
+
+y deja solo:
+
+- warm1
+
+Con eso se construye automaticamente:
+
+- ../datasets/warm1/
+
+
+6. Inicializacion del dataset
+-----------------------------
+
+La rutina:
+
+- init_wdm6_dataset
+
+se ejecuta solo una vez, la primera vez que se quiere escribir una
+muestra.
+
+Esta rutina hace lo siguiente:
+
+1. comprueba si ya se habia inicializado el escritor;
+2. obtiene case_name;
+3. construye dataset_dir, csv_path y meta_path;
+4. crea el directorio con execute_command_line('mkdir -p ...');
+5. abre el CSV con open(... status='replace', action='write');
+6. escribe la cabecera del CSV;
+7. crea metadata.txt;
+8. marca writer_initialized = .true.
+
+
+7. La apertura del archivo
+--------------------------
+
+La apertura del CSV se hace con:
+
+open(newunit=writer_unit, file=trim(csv_path), status='replace', action='write')
+
+Interpretacion:
+
+- newunit=writer_unit
+  pide a Fortran un numero de unidad libre automaticamente.
+
+- file=trim(csv_path)
+  indica la ruta del archivo.
+
+- status='replace'
+  si el archivo existe, se reemplaza.
+
+- action='write'
+  se abre solo para escritura.
+
+Equivalencia mental en C:
+
+FILE *fp = fopen(csv_path, "w");
+
+
+8. Escritura de la cabecera
+---------------------------
+
+La cabecera del CSV se escribe con:
+
+write(writer_unit,'(A)') 'sample_id,time_step,...'
+
+Interpretacion:
+
+- write(writer_unit, ...)
+  escribe en el archivo asociado a esa unidad logica.
+
+- '(A)'
+  indica que se escribira una cadena de texto.
+
+Equivalencia mental en C:
+
+fprintf(fp, "sample_id,time_step,...\n");
+
+
+9. Escritura de metadata.txt
+----------------------------
+
+Ademas del CSV, init_wdm6_dataset abre otro archivo:
+
+- metadata.txt
+
+y escribe unas pocas lineas informativas:
+
+- case_name
+- format
+- row_unit
+- sample_definition
+- extraction_point
+
+Esto no es necesario para el entrenamiento en si, pero ayuda a
+documentar como fue generado el dataset.
+
+
+10. La rutina append_wdm6_sample
+--------------------------------
+
+Esta es la rutina central del extractor.
+
+Su objetivo es:
+
+- recibir una muestra completa;
+- escribirla al CSV.
+
+Una muestra contiene:
+
+- metadatos del paso temporal;
+- perfiles verticales del estado pre;
+- perfiles verticales del estado post;
+- perfiles verticales de tendencias;
+- precipitacion superficial.
+
+Importante:
+
+una llamada a append_wdm6_sample NO escribe una unica fila.
+
+Escribe una fila por nivel vertical.
+
+Es decir:
+
+- 1 llamada = 1 muestra columna-tiempo
+- 1 muestra = nz filas en el CSV
+
+Por eso los archivos pueden crecer mucho.
+
+
+11. Formato de una muestra en el CSV
+------------------------------------
+
+Cada fila del CSV representa:
+
+- una muestra identificada por sample_id
+- un nivel vertical k
+
+Por eso cada fila lleva:
+
+- sample_id
+- time_step
+- time_s
+- column_index
+- level_index
+
+dos filas con el mismo sample_id pero distinto level_index pertenecen a
+la misma llamada al esquema WDM6.
+
+
+12. Como se escribe cada fila
+-----------------------------
+
+Dentro de append_wdm6_sample hay un bucle:
+
+- do k = 1, size(z)
+
+y dentro de ese bucle se hace:
+
+write(writer_unit,'(*(g0,:,","))') ...
+
+Interpretacion practica:
+
+- escribe todos los valores que siguen;
+- usa formato numerico general g0;
+- inserta comas como separadores;
+- produce una fila CSV.
+
+Equivalencia mental en C:
+
+fprintf(fp, "%d,%d,%f,...\n", ...);
+
+La ventaja en Fortran es que no hace falta construir manualmente el
+string completo de la fila.
+
+
+13. flush del archivo
+---------------------
+
+Al final de append_wdm6_sample se hace:
+
+- flush(writer_unit)
+
+Esto fuerza a que los datos pendientes realmente se escriban al disco.
+
+Equivalencia mental en C:
+
+- fflush(fp)
+
+No es estrictamente obligatorio en cada llamada, pero ayuda a que si el
+modelo se interrumpe no se pierda tanto contenido buffered.
+
+
+14. Cierre del archivo
+----------------------
+
+La rutina:
+
+- close_wdm6_dataset
+
+se encarga de cerrar el CSV al terminar la simulacion.
+
+Internamente hace:
+
+- close(writer_unit)
+
+si el escritor estaba inicializado.
+
+Equivalencia mental en C:
+
+- fclose(fp)
+
+
+15. Donde se llama al escritor
+------------------------------
+
+El escritor no corre por su cuenta.
+
+Se llama desde:
+
+- KiD-A-master-Tau/src/mphys_wdm6.f90
+
+en la interfaz:
+
+- mphys_wdm6_interface
+
+La llamada final es:
+
+- call append_wdm6_sample(...)
+
+Eso ocurre una vez por muestra columna-tiempo.
+
+
+16. Punto de entrada de la extraccion
+-------------------------------------
+
+En mphys_wdm6.f90 se coloco el primer punto logico de extraccion justo
+despues de calcular:
+
+- dt_sub
+
+Razon:
+
+dt_sub es el paso temporal efectivo con el que WDM6 se ejecuta cuando
+hay substepping interno.
+
+En ese punto ya esta preparado exactamente el estado que entra al
+esquema.
+
+Por eso se copian a buffers propios:
+
+- th_in
+- tabs_in
+- qv_in
+- qc_in
+- qr_in
+- qi_in
+- qs_in
+- qg_in
+- nn_in
+- nc_in
+- nr_in
+- rho_in
+- p_in
+- exner_in
+- dz_in
+
+La idea es congelar el estado de entrada antes de llamar a WDM6.
+
+
+17. Llamada al esquema WDM6
+---------------------------
+
+Despues de guardar el estado de entrada, el codigo ejecuta:
+
+- call wdm6(...)
+
+Esto ocurre dentro del bucle:
+
+- do isub = 1, nsub
+
+Por tanto:
+
+- WDM6 puede ser llamado varias veces internamente si nsub > 1
+- pero la extraccion actual guarda una muestra por paso del modelo, no
+  una por substep interno
+
+
+18. Punto de salida de la extraccion
+------------------------------------
+
+Despues de la llamada a WDM6, la interfaz hace el bloque:
+
+- unpack 3D -> 1D
+
+Eso traduce el estado actualizado de vuelta al formato interno de KiD.
+
+En ese punto quedan disponibles:
+
+- th1d
+- qv1d
+- qc1d
+- qr1d
+- qi1d
+- qs1d
+- qg1d
+- nc1d
+- nr1d
+
+Ese es el estado post-microfisica que luego se escribe en el dataset.
+
+
+19. De donde salen las tendencias
+---------------------------------
+
+Las tendencias microfisicas NO fueron inventadas por el extractor.
+
+KiD ya las calculaba dentro de:
+
+- mphys_wdm6_interface
+
+despues de la llamada al esquema.
+
+Se calculan con expresiones del tipo:
+
+- (estado_post - estado_previo)/dt
+- descontando las contribuciones de adveccion y divergencia
+
+Por eso se generan:
+
+- dtheta_mphys
+- dqv_mphys
+- dhydrometeors_mphys(...)
+
+El extractor simplemente aprovecha esas variables ya calculadas y las
+escribe tambien al CSV.
+
+
+20. Por que guardar post y tendencias a la vez
+----------------------------------------------
+
+Desde el punto de vista de informacion pura, si tienes:
+
+- estado pre
+- estado post
+- dt
+
+puedes reconstruir tendencias.
+
+Sin embargo, guardar tambien las tendencias tiene ventajas:
+
+1. evita recalcularlas en postproceso;
+2. garantiza que se usa exactamente la misma convencion que KiD;
+3. permite validar el extractor;
+4. ofrece targets adicionales para entrenamiento.
+
+
+21. Modificaciones introducidas en el codigo base
+-------------------------------------------------
+
+Para integrar el extractor hubo que modificar el codigo base en cuatro
+lugares principales.
+
+
+21.1. Nuevo archivo
+-------------------
+
+Se creo un archivo nuevo:
+
+- KiD-A-master-Tau/src/dataset_wdm6_extract.f90
+
+Este archivo no existia en la base original.
+
+Su funcion es encapsular toda la logica de escritura.
+
+
+21.2. Modificaciones en mphys_wdm6.f90
+--------------------------------------
+
+Se modifico:
+
+- KiD-A-master-Tau/src/mphys_wdm6.f90
+
+Cambios principales:
+
+1. se importo el modulo nuevo:
+   - use dataset_wdm6_extract, only : append_wdm6_sample
+
+2. se anadieron arrays temporales para congelar el estado de entrada:
+   - th_in, tabs_in, qv_in, qc_in, qr_in, qi_in, qs_in, qg_in
+   - nn_in, nc_in, nr_in, rho_in, p_in, exner_in, dz_in
+
+3. se marco el punto de extraccion antes de WDM6;
+
+4. se copiaron las variables pre-microfisica a esos arrays;
+
+5. se aprovecharon las tendencias ya calculadas por KiD;
+
+6. se llamo a append_wdm6_sample(...) con toda la informacion de una
+   muestra.
+
+
+21.3. Modificaciones en main.f90
+--------------------------------
+
+Se modifico:
+
+- KiD-A-master-Tau/src/main.f90
+
+Cambios:
+
+1. se importo:
+   - use dataset_wdm6_extract, only : close_wdm6_dataset
+
+2. al final de la simulacion se agrego:
+   - call close_wdm6_dataset
+
+Esto asegura que el archivo se cierre correctamente al terminar.
+
+
+21.4. Modificaciones en makefile.inc
+------------------------------------
+
+Se modifico:
+
+- KiD-A-master-Tau/makefile.inc
+
+Razon:
+
+Fortran compila modulos y genera archivos .mod, por lo que el orden de
+compilacion importa.
+
+Como se creo un modulo nuevo:
+
+- dataset_wdm6_extract
+
+hubo que declarar dependencias para que:
+
+- mphys_wdm6.o
+- main.o
+
+se compilen despues de dataset_wdm6_extract.o.
+
+Sin eso, el compilador podia fallar al no encontrar el modulo nuevo.
+
+
+22. Archivos no tocados por la escritura
+----------------------------------------
+
+Es importante notar que el nucleo del esquema:
+
+- module_mp_wdm6.f90
+
+no se modifico para la escritura del dataset.
+
+La extraccion se hizo en la interfaz:
+
+- mphys_wdm6.f90
+
+Esto fue intencional, porque ahi ya estan claras:
+
+- la entrada al esquema;
+- la salida del esquema;
+- las tendencias calculadas por KiD.
+
+
+23. Resumen ultra corto
+-----------------------
+
+La implementacion funciona asi:
+
+1. KiD prepara el estado para WDM6.
+2. Se copia ese estado de entrada a buffers del extractor.
+3. WDM6 corre normalmente.
+4. KiD reconstruye el estado post-microfisica.
+5. KiD calcula las tendencias microfisicas.
+6. Se llama a append_wdm6_sample(...).
+7. El extractor escribe una fila por nivel vertical en el CSV.
+8. Al terminar la simulacion, main.f90 cierra el archivo.
+
+
+24. Equivalencia mental final con C
+-----------------------------------
+
+La mejor forma de pensarlo si vienes de C es esta:
+
+- dataset_wdm6_extract.f90 es como un modulo que encapsula:
+  - un FILE* global;
+  - una funcion init_writer();
+  - una funcion append_sample(...);
+  - una funcion close_writer();
+
+- mphys_wdm6.f90 es quien prepara la estructura de datos y llama a:
+  - append_sample(...)
+
+- main.f90 garantiza el:
+  - close_writer()
+
+Es decir, la logica no es exotica.
+
+Es basicamente:
+
+- abrir archivo
+- escribir cabecera
+- escribir filas
+- hacer flush
+- cerrar archivo
+
+solo que expresado con las primitivas de Fortran.
+

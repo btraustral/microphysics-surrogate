@@ -29,7 +29,7 @@ else
 LDFLAGS = $(NETCDF_FLIBS)
 endif
 
-FFLAGS = -cpp $(INCDF) -I$(OBJDIR) -J$(OBJDIR) -DDEF_NX=1 -DDEF_NZ=120 \
+FFLAGS = -cpp $(INCDF) -I$(OBJDIR) -J$(OBJDIR) -DDEF_NX=1 -DDEF_NZ=120 -DCOMMANDLINE=1 \
          -fallow-argument-mismatch -fimplicit-none -O2
 
 # Archivos objeto base

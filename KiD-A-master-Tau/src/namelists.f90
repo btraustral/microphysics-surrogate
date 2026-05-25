@@ -112,7 +112,7 @@ contains
       write(*,*) 'Unable to determine input file from command line, so querying ', trim(namelistIn), ' instead...'
       inquire(file=namelistIn, exist=fexist)
       if (fexist) then
-        open(2, file=namelistIn)
+        open(2, file=namelistIn, status='old', action='read')
         read(2, namelistToUse)
         close(2)
         write(*, namelistToUse)
@@ -125,7 +125,13 @@ contains
 
     write(6,*) 'Using namelist: ', trim(fileName)
 
-    open(1, file=fileName)
+    inquire(file=fileName, exist=fexist)
+    if (.not. fexist) then
+       write(6,*) 'ERROR: namelist file does not exist: ', trim(fileName)
+       stop 1
+    end if
+
+    open(1, file=fileName, status='old', action='read')
 !    rewind(1)
     read(1,mphys)
 !    rewind(1)

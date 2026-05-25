@@ -962,14 +962,12 @@ contains
 
     !local variables
     real(wp) :: t     ! temporary local time variable
-    !real(wp) :: zp(nz+1), dzp(nz+1)
-    real(wp) :: zp(nz), dzp(nz)
+    real(wp) :: zp(nz+1), dzp(nz+1)
     real(wp) :: xp(nx+1), dxp(nx+1)
     real(wp) :: phi(1:nx+1,nz+1)
                       ! streamfunction for cumulus 
                       ! convection
-    !real(wp) :: ux(nx+1,nz+1), uz(nx+1,nz+1)
-    real(wp) :: ux(nx+1,nz), uz(nx,nz+1)
+    real(wp) :: ux(nx+1,nz+1), uz(nx+1,nz+1)
 
     real(wp) :: zscale, xscale
                       ! depth of the inflow and 
@@ -978,13 +976,12 @@ contains
     real(wp) :: field_2d(nz,1:nx)
     
     dzp(1:nz) = dz(1:nz)
-    !dzp(nz+1) = dz(nz)
+    dzp(nz+1) = dz(nz)
     
     dxp(1:nx) = dx(1:nx)
     dxp(nx+1) = dx(nx)
 
-    !do k=1,nz+1
-    do k=1,nz
+    do k=1,nz+1
        zp(k)=((k-1)*dzp(k))-(dz_half(1))
     enddo
     do i=1,nx+1

@@ -132,6 +132,173 @@ Casos especiales:
 - kida_sedtest_bin_template.nml
 
 
+3.1 Que significa que un caso sea 1D o 2D
+-----------------------------------------
+
+En KiD, un caso de estudio es una receta fisica completa:
+
+- estado inicial;
+- forzamientos;
+- duracion;
+- resolucion;
+- microfisica;
+- switches numericos.
+
+El namelist no contiene toda la fisica por si solo. El namelist apunta a
+un icase, y ese icase se define realmente en:
+
+- src/test_cases.f90 para muchos casos 1D;
+- src/test_cases_2d.f90 para muchos casos 2D.
+
+Por tanto, para entender de que trata un caso hay que mirar dos cosas:
+
+1. el archivo .nml;
+2. la definicion del icase en el codigo fuente.
+
+
+Casos 1D
+--------
+
+Un caso 1D representa una sola columna atmosferica vertical.
+
+Esquema conceptual:
+
+z
+|
+|  nivel 120
+|
+|  ...
+|
+|  nivel 1
++---------- una sola columna
+
+En una compilacion 1D tipica:
+
+- nx = 1;
+- nz = numero de niveles verticales, por ejemplo 120.
+
+Esto significa:
+
+- hay una sola columna horizontal;
+- hay muchos niveles en altura;
+- la microfisica se evalua en esa columna;
+- el coste computacional es bajo;
+- el caso es mas facil de depurar e interpretar.
+
+Para construir el surrogate, los casos 1D son el mejor punto de partida
+porque permiten aislar la microfisica sin añadir demasiada complejidad
+espacial.
+
+Ejemplos de casos 1D utiles para WDM6:
+
+- warm1.nml;
+- warm2.nml;
+- warm7.nml;
+- deep2.nml;
+- kida_icmw1D_bulk_template.nml.
+
+
+Casos 2D
+--------
+
+Un caso 2D representa una seccion horizontal-vertical. En vez de una sola
+columna, hay muchas columnas una al lado de otra.
+
+Esquema conceptual:
+
+z
+|
+|  columna 1   columna 2   columna 3   ... columna nx
+|
++---------------------------------------------------- x
+
+Esto permite representar estructuras espaciales:
+
+- nubes que aparecen solo en algunas columnas;
+- circulaciones horizontales;
+- celdas convectivas;
+- lineas de turbonada;
+- eddies o estructuras tipo stratocumulus.
+
+Ejemplos de casos 2D:
+
+- SC_2D.nml;
+- CU_2D.nml;
+- ISDAC_2D.nml;
+- SQUALL_2D.nml;
+- kida_icmwSC_2d_bin_template.nml.
+
+Importante:
+
+para que un caso 2D sea realmente 2D, KiD debe estar compilado con
+DEF_NX mayor que 1. Si el ejecutable esta compilado con DEF_NX=1, el
+caso puede ejecutarse, pero no se esta aprovechando realmente su
+estructura horizontal.
+
+En la compilacion 1D actual de este proyecto se ha usado:
+
+- DEF_NX=1;
+- DEF_NZ=120.
+
+Por eso, para los primeros datasets conviene centrarse en los casos 1D.
+Los casos 2D son una ampliacion natural, pero requieren recompilar KiD
+con una resolucion horizontal apropiada para el caso.
+
+
+Como saber de que trata cada caso
+---------------------------------
+
+La forma practica de interpretar un caso es mirar primero su namelist.
+
+Ejemplo:
+
+cd /home/bastian/Microfisica/KiD-A-master-Tau
+cat namelists/warm1.nml
+
+Dentro del namelist conviene mirar:
+
+- icase: identifica el experimento fisico en el codigo;
+- mphys_scheme: esquema microfisico usado;
+- dt: paso temporal del modelo;
+- tctrl(1): duracion total, si aparece explicitamente;
+- dg_dt: frecuencia de escritura diagnostica NetCDF;
+- wctrl: parametros de forzamiento vertical en varios casos;
+- switches como l_fix_theta, l_advect, l_diverge o l_sediment.
+
+Despues conviene buscar el icase en el codigo fuente:
+
+cd /home/bastian/Microfisica/KiD-A-master-Tau
+rg "101|icase" src/test_cases.f90
+rg "650|icase" src/test_cases_2d.f90
+
+No todos los casos tienen la misma intencion fisica:
+
+- warm1 y warm2 son casos calidos relativamente simples;
+- kida_icmw1D_bulk_template es una base metodologica buena para barridos;
+- deep2 introduce un regimen mas profundo y complejo;
+- SQUALL_2D introduce estructura horizontal fuerte;
+- kida_icmwSC_2d_bin_template apunta a un caso 2D mas realista tipo
+  stratocumulus/intercomparison.
+
+Una progresion razonable para el surrogate WDM6 seria:
+
+Fase 1:
+- warm1.nml;
+- warm2.nml.
+
+Fase 2:
+- kida_icmw1D_bulk_template.nml;
+- deep2.nml;
+- warm7.nml.
+
+Fase 3:
+- SQUALL_2D.nml o kida_icmwSC_2d_bin_template.nml, pero recompilando KiD
+  como caso 2D real.
+
+Fase 4:
+- barridos sistematicos variando wctrl, aerosol, dt y duracion.
+
+
 4. Casos potenciales a utilizar para WDM6
 -----------------------------------------
 
@@ -602,4 +769,3 @@ Eso te da una progresion muy razonable:
 - controlada
 - crecientemente rica
 - sin entrar demasiado pronto en la complejidad maxima.
-
